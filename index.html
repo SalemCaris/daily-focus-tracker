@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daily Focus &amp; Habit Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
   :root {
     --bg: #f5f6fa;
@@ -93,15 +94,13 @@
     border-radius: var(--radius); padding: 18px; margin-bottom: 14px;
     animation: rise 0.45s ease both;
   }
-  .card:nth-of-type(2) { animation-delay: 0.05s; }
-  .card:nth-of-type(3) { animation-delay: 0.1s; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
   /* Progress hero */
   .hero { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
   .mood { font-size: 0.95rem; font-weight: 700; margin: 0; }
   .progress-pct { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 0; line-height: 1; }
-  .progress-track { width: 100%; height: 12px; margin-top: 14px; background: var(--track); border-radius: 999px; overflow: hidden; position: relative; }
+  .progress-track { width: 100%; height: 12px; margin-top: 14px; background: var(--track); border-radius: 999px; overflow: hidden; }
   .progress-fill {
     height: 100%; width: 0%; border-radius: 999px;
     background: linear-gradient(90deg, var(--accent), var(--accent-2));
@@ -116,13 +115,17 @@
   @keyframes shine { to { transform: translateX(100%); } }
   .progress-sub { margin: 10px 0 0; color: var(--muted); font-size: 0.9rem; }
   .stats { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-  .stat {
-    flex: 1; min-width: 96px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px;
-  }
+  .stat { flex: 1; min-width: 96px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
   .stat b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
   .stat span { font-size: 0.75rem; color: var(--muted); }
-  .streak-flame { display: inline-block; animation: wiggle 1.8s ease-in-out infinite; transform-origin: 50% 80%; }
-  @keyframes wiggle { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+  /* Status line */
+  .status { font-size: 0.78rem; color: var(--muted); margin: 8px 2px 0; display: flex; align-items: center; gap: 6px; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .status.live::before { background: var(--accent-2); box-shadow: 0 0 0 0 rgba(62,224,176,0.6); animation: ping 2s infinite; }
+  .status.error { color: var(--danger); }
+  .status.error::before { background: var(--danger); }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(62,224,176,0.6); } 100% { box-shadow: 0 0 0 8px rgba(62,224,176,0); } }
 
   /* Add form */
   .add-form { display: grid; gap: 10px; }
@@ -142,6 +145,7 @@
   }
   .btn-primary:hover { filter: brightness(1.08); }
   .btn-primary:active { transform: scale(0.97); }
+  .btn-primary:disabled { opacity: 0.6; cursor: wait; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .chip {
     font-size: 0.82rem; padding: 6px 12px; border-radius: 999px; cursor: pointer;
@@ -207,7 +211,7 @@
     height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
     padding: 4px 2px 10px; scroll-behavior: smooth;
   }
-  .msg { max-width: 85%; padding: 9px 13px; border-radius: 14px; font-size: 0.93rem; animation: rise 0.25s ease both; }
+  .msg { max-width: 85%; padding: 9px 13px; border-radius: 14px; font-size: 0.93rem; animation: rise 0.25s ease both; white-space: pre-line; }
   .msg.bot { background: var(--surface-2); align-self: flex-start; border-bottom-left-radius: 4px; }
   .msg.me { background: var(--accent); color: var(--accent-text); align-self: flex-end; border-bottom-right-radius: 4px; }
   .typing { display: inline-flex; gap: 4px; }
@@ -219,8 +223,6 @@
   .coach-form input { flex: 1; min-width: 0; }
   .coach-form button { padding: 0 16px; min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; font-weight: 700; }
   .offline-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; color: var(--accent-2); font-weight: 700; margin-top: 10px; }
-  .offline-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 0 var(--accent-2); animation: ping 2s infinite; }
-  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(62,224,176,0.6); } 100% { box-shadow: 0 0 0 8px rgba(62,224,176,0); } }
 
   /* Pomodoro */
   .pomo { display: flex; align-items: center; gap: 16px; }
@@ -277,23 +279,24 @@
     </button>
   </header>
 
-  <section class="card" aria-label="Today’s progress">
+  <section class="card" aria-label="Progress">
     <div class="hero">
       <div>
         <p class="mood" id="mood">🌱 Let’s begin</p>
-        <p class="progress-sub" id="progress-sub">No tasks yet. Add your first goal below.</p>
+        <p class="progress-sub" id="progress-sub">Loading your habits…</p>
       </div>
       <p class="progress-pct" id="progress-pct">0%</p>
     </div>
-    <div class="progress-track" role="progressbar" aria-label="Tasks completed today"
+    <div class="progress-track" role="progressbar" aria-label="Habits completed"
          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
       <div class="progress-fill" id="progress-fill"></div>
     </div>
     <div class="stats">
-      <div class="stat"><b id="stat-done">0</b><span>Done today</span></div>
+      <div class="stat"><b id="stat-done">0</b><span>Completed</span></div>
       <div class="stat"><b id="stat-left">0</b><span>Left</span></div>
-      <div class="stat"><b><span class="streak-flame">🔥</span> <span id="stat-streak">0</span></b><span>Day streak</span></div>
+      <div class="stat"><b id="stat-total">0</b><span>Total habits</span></div>
     </div>
+    <p class="status" id="status">Connecting to Supabase…</p>
   </section>
 
   <section class="card" aria-label="Add a goal or habit">
@@ -307,13 +310,13 @@
           <option value="Work">Work</option>
         </select>
       </div>
-      <button class="btn-primary" type="submit">Add goal</button>
+      <button class="btn-primary" id="add-btn" type="submit">Add goal</button>
     </form>
     <div class="chips" id="chips"></div>
   </section>
 
   <div class="section-head">
-    <h2>Today’s tasks</h2>
+    <h2>Your habits</h2>
     <span id="count-label"></span>
   </div>
   <ul class="tasks" id="task-list"></ul>
@@ -363,15 +366,19 @@
       <input type="text" id="coach-input" placeholder="Ask your coach…" maxlength="200" aria-label="Message the coach">
       <button type="submit">Send</button>
     </form>
-    <div class="offline-badge">Built-in AI · runs fully offline in your browser</div>
+    <div class="offline-badge">Built-in coach · runs in your browser</div>
   </section>
 
-  <p class="hint">Your tasks, streak and theme are saved in this browser. A new list starts each day.</p>
+  <p class="hint">Habits sync live through Supabase. Changes appear on every open tab and device.</p>
 </div>
 
 <script>
 (function () {
-  var STORE_KEY = 'daily-focus-tracker-v2';
+  // ---------- Supabase setup ----------
+  var SUPABASE_URL = 'https://ygfwbnsgqrinibpdworv.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_NHFIyYJDYIY9Dyfcft5geQ_VpnnMSc1';
+  var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
   var THEME_KEY = 'daily-focus-theme';
   var CATEGORIES = ['Study', 'Health', 'Personal', 'Work'];
   var CONFETTI_COLORS = ['#5b6cff', '#22c39a', '#f59e0b', '#ef4444', '#8b5cf6', '#3b82f6', '#ec4899'];
@@ -380,56 +387,68 @@
 
   var els = {
     greeting: $('greeting'), date: $('today-date'), list: $('task-list'), empty: $('empty-state'),
-    form: $('add-form'), input: $('task-input'), cat: $('task-cat'), chips: $('chips'),
+    form: $('add-form'), addBtn: $('add-btn'), input: $('task-input'), cat: $('task-cat'), chips: $('chips'),
     pct: $('progress-pct'), fill: $('progress-fill'), track: $('progress-track'), sub: $('progress-sub'),
-    mood: $('mood'), statDone: $('stat-done'), statLeft: $('stat-left'), statStreak: $('stat-streak'),
-    count: $('count-label'), themeBtn: $('theme-toggle'), themeIcon: $('theme-icon'), themeLabel: $('theme-label'),
+    mood: $('mood'), statDone: $('stat-done'), statLeft: $('stat-left'), statTotal: $('stat-total'),
+    status: $('status'), count: $('count-label'), themeBtn: $('theme-toggle'), themeIcon: $('theme-icon'), themeLabel: $('theme-label'),
     ringFg: $('ring-fg'), ringTime: $('ring-time'), pomoTitle: $('pomo-title'), pomoDesc: $('pomo-desc'),
     pomoStart: $('pomo-start'), pomoReset: $('pomo-reset'),
     coachLog: $('coach-log'), coachForm: $('coach-form'), coachInput: $('coach-input'), coachChips: $('coach-chips')
   };
 
-  // ---------- Dates & storage (all storage access guarded) ----------
-  function dayKey(d) {
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
+  // ---------- Date header ----------
   var today = new Date();
-  var todayKey = dayKey(today);
   var hour = today.getHours();
   els.greeting.textContent = hour < 12 ? 'Good morning ☀️' : hour < 18 ? 'Good afternoon 🌤️' : 'Good evening 🌙';
   els.date.textContent = today.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-  var state = loadState();
+  // ---------- State (mirrors the habits table) ----------
+  var habits = [];
 
-  function loadState() {
-    var fallback = { tasks: [], history: {} };
-    try {
-      var raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return fallback;
-      var s = JSON.parse(raw);
-      return {
-        tasks: Array.isArray(s.tasks) ? s.tasks : [],
-        history: s.history && typeof s.history === 'object' ? s.history : {}
-      };
-    } catch (e) { return fallback; }
+  function upsertLocal(row) {
+    var i = -1;
+    for (var k = 0; k < habits.length; k++) { if (habits[k].id === row.id) { i = k; break; } }
+    if (i >= 0) habits[i] = row; else habits.push(row);
   }
-  function saveState() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* keep working in memory */ }
+  function removeLocal(id) {
+    habits = habits.filter(function (h) { return h.id !== id; });
   }
-  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function findHabit(id) {
+    for (var k = 0; k < habits.length; k++) { if (habits[k].id === id) return habits[k]; }
+    return null;
+  }
 
-  function todaysTasks() { return state.tasks.filter(function (t) { return t.date === todayKey; }); }
+  function setStatus(text, kind) {
+    els.status.textContent = text;
+    els.status.className = 'status' + (kind ? ' ' + kind : '');
+  }
 
-  function computeStreak() {
-    // Count consecutive days with at least one completed task, ending today or yesterday.
-    var streak = 0;
-    var d = new Date();
-    if (!(state.history[dayKey(d)] && state.history[dayKey(d)].done > 0)) d.setDate(d.getDate() - 1);
-    while (state.history[dayKey(d)] && state.history[dayKey(d)].done > 0) {
-      streak++;
-      d.setDate(d.getDate() - 1);
+  // ---------- Supabase: load ----------
+  async function loadHabits() {
+    var res = await db.from('habits').select('*').order('id', { ascending: true });
+    if (res.error) {
+      setStatus('Could not load habits: ' + res.error.message, 'error');
+      return;
     }
-    return streak;
+    habits = res.data || [];
+    render();
+  }
+
+  // ---------- Supabase: real-time sync ----------
+  function startRealtime() {
+    db.channel('habits-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'habits' }, function (payload) {
+        if (payload.eventType === 'DELETE') {
+          if (payload.old && payload.old.id !== undefined) removeLocal(payload.old.id);
+        } else if (payload.new) {
+          upsertLocal(payload.new);
+        }
+        render();
+      })
+      .subscribe(function (status) {
+        if (status === 'SUBSCRIBED') setStatus('Live · synced with Supabase', 'live');
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setStatus('Realtime unavailable. Changes still save; refresh to see others’ updates.', 'error');
+      });
   }
 
   // ---------- Rendering ----------
@@ -458,9 +477,8 @@
   }
 
   function render() {
-    var list = todaysTasks();
-    var done = list.filter(function (t) { return t.done; }).length;
-    var total = list.length;
+    var total = habits.length;
+    var done = habits.filter(function (h) { return h.completed; }).length;
     var pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
     els.pct.textContent = pct + '%';
@@ -469,43 +487,39 @@
     els.mood.textContent = moodFor(pct, total);
     els.statDone.textContent = done;
     els.statLeft.textContent = total - done;
+    els.statTotal.textContent = total;
 
-    if (total === 0) els.sub.textContent = 'No tasks yet. Add your first goal below.';
-    else if (done === total) els.sub.textContent = 'Every task checked off. You earned this.';
-    else els.sub.textContent = done + ' of ' + total + ' done. Keep the momentum going.';
-    els.count.textContent = total === 1 ? '1 task' : total + ' tasks';
-
-    // Save today's snapshot for the streak
-    state.history[todayKey] = { done: done, total: total };
-    saveState();
-    els.statStreak.textContent = computeStreak();
+    if (total === 0) els.sub.textContent = 'No habits yet. Add your first goal below.';
+    else if (done === total) els.sub.textContent = 'Every habit checked off. You earned this.';
+    else els.sub.textContent = done + ' of ' + total + ' completed. Keep the momentum going.';
+    els.count.textContent = total === 1 ? '1 habit' : total + ' habits';
 
     els.list.innerHTML = '';
     els.empty.hidden = total !== 0;
 
-    list.forEach(function (t, i) {
+    habits.forEach(function (h, i) {
       var li = document.createElement('li');
-      li.className = 'task' + (t.done ? ' done' : '');
+      li.className = 'task' + (h.completed ? ' done' : '');
       li.style.animationDelay = (i * 0.04) + 's';
 
       var check = document.createElement('button');
       check.type = 'button';
       check.className = 'check';
       check.setAttribute('role', 'checkbox');
-      check.setAttribute('aria-checked', String(t.done));
-      check.setAttribute('aria-label', 'Mark ' + t.text + ' as ' + (t.done ? 'not done' : 'done'));
-      if (t.done) check.appendChild(checkIcon());
-      check.addEventListener('click', function (e) { toggle(t.id, e); });
+      check.setAttribute('aria-checked', String(!!h.completed));
+      check.setAttribute('aria-label', 'Mark ' + h.title + ' as ' + (h.completed ? 'not done' : 'done'));
+      if (h.completed) check.appendChild(checkIcon());
+      check.addEventListener('click', function (e) { toggleHabit(h.id, e); });
 
       var body = document.createElement('div');
       body.className = 'task-body';
       var p = document.createElement('p');
       p.className = 'task-text';
-      p.textContent = t.text;
+      p.textContent = h.title;
       var tag = document.createElement('span');
       tag.className = 'tag';
-      tag.dataset.cat = t.cat;
-      tag.textContent = t.cat;
+      tag.dataset.cat = h.category;
+      tag.textContent = h.category;
       body.appendChild(p);
       body.appendChild(tag);
 
@@ -513,8 +527,8 @@
       del.type = 'button';
       del.className = 'del';
       del.textContent = 'Delete';
-      del.setAttribute('aria-label', 'Delete ' + t.text);
-      del.addEventListener('click', function () { remove(t.id); });
+      del.setAttribute('aria-label', 'Delete ' + h.title);
+      del.addEventListener('click', function () { deleteHabit(h.id); });
 
       li.appendChild(check);
       li.appendChild(body);
@@ -523,46 +537,72 @@
     });
   }
 
-  // ---------- Actions ----------
-  function addTask(text, cat) {
-    state.tasks.push({ id: uid(), text: text, cat: cat, done: false, date: todayKey });
-    saveState();
+  // ---------- Supabase: create ----------
+  async function addHabit(title, category) {
+    els.addBtn.disabled = true;
+    var res = await db.from('habits')
+      .insert({ title: title, category: category, completed: false })
+      .select()
+      .single();
+    els.addBtn.disabled = false;
+    if (res.error) {
+      setStatus('Could not add habit: ' + res.error.message, 'error');
+      return;
+    }
+    upsertLocal(res.data);
     render();
-    coachSay('Added “' + text + '” to ' + cat + '. Nice, one step closer.', 'bot');
+    coachSay('Added “' + title + '” to ' + category + '. One step closer.', 'bot');
   }
 
-  function toggle(id, e) {
-    var t = state.tasks.find(function (x) { return x.id === id; });
-    if (!t) return;
-    t.done = !t.done;
-    saveState();
+  // ---------- Supabase: toggle (optimistic, reverts on error) ----------
+  async function toggleHabit(id, e) {
+    var h = findHabit(id);
+    if (!h) return;
+    var next = !h.completed;
+    h.completed = next;
     render();
-    if (t.done) {
+
+    var res = await db.from('habits').update({ completed: next }).eq('id', id);
+    if (res.error) {
+      h.completed = !next;
+      render();
+      setStatus('Could not update habit: ' + res.error.message, 'error');
+      return;
+    }
+    if (next) {
       confetti(e && e.clientX !== undefined ? e.clientX : window.innerWidth / 2,
                e && e.clientY !== undefined ? e.clientY : 200);
-      var left = todaysTasks().filter(function (x) { return !x.done; }).length;
-      coachSay(left === 0 ? 'Clean sweep! Every task is done today. 🏆'
+      var left = habits.filter(function (x) { return !x.completed; }).length;
+      coachSay(left === 0 ? 'Clean sweep! Every habit is done. 🏆'
         : 'Done! ' + left + ' to go. ' + pick(PRAISE), 'bot');
     }
   }
 
-  function remove(id) {
-    state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
-    saveState();
+  // ---------- Supabase: delete (optimistic, reloads on error) ----------
+  async function deleteHabit(id) {
+    var backup = habits.slice();
+    removeLocal(id);
     render();
+
+    var res = await db.from('habits').delete().eq('id', id);
+    if (res.error) {
+      habits = backup;
+      render();
+      setStatus('Could not delete habit: ' + res.error.message, 'error');
+    }
   }
 
   els.form.addEventListener('submit', function (e) {
     e.preventDefault();
-    var text = els.input.value.trim();
-    if (!text) return;
-    var cat = CATEGORIES.indexOf(els.cat.value) >= 0 ? els.cat.value : 'Personal';
-    addTask(text, cat);
+    var title = els.input.value.trim();
+    if (!title) return;
+    var category = CATEGORIES.indexOf(els.cat.value) >= 0 ? els.cat.value : 'Personal';
     els.input.value = '';
+    addHabit(title, category);
     els.input.focus();
   });
 
-  // Quick suggestion chips
+  // Quick-add chips
   var QUICK = [
     { t: 'Read 20 pages', c: 'Study' }, { t: 'Drink 2L of water', c: 'Health' },
     { t: 'Tidy one room', c: 'Personal' }, { t: 'Clear inbox to zero', c: 'Work' },
@@ -573,7 +613,7 @@
     b.type = 'button';
     b.className = 'chip';
     b.textContent = '+ ' + q.t;
-    b.addEventListener('click', function () { els.cat.value = q.c; addTask(q.t, q.c); });
+    b.addEventListener('click', function () { addHabit(q.t, q.c); });
     els.chips.appendChild(b);
   });
 
@@ -638,7 +678,7 @@
   });
   pomoDraw();
 
-  // ---------- Built-in offline coach (rule-based, no network, no model download) ----------
+  // ---------- Built-in offline coach (rule-based, no network) ----------
   var PRAISE = ['Momentum is building.', 'That’s how it’s done.', 'Small wins add up.', 'Look at you go!'];
   var ENCOURAGE = [
     'Starting is the hardest part, and you’ve already started. Pick the smallest next step and do just that.',
@@ -677,17 +717,16 @@
 
   function leastCovered() {
     var counts = { Study: 0, Health: 0, Personal: 0, Work: 0 };
-    todaysTasks().forEach(function (t) { counts[t.cat]++; });
+    habits.forEach(function (h) { if (counts[h.category] !== undefined) counts[h.category]++; });
     return CATEGORIES.slice().sort(function (a, b) { return counts[a] - counts[b]; })[0];
   }
 
   function firstOpen() {
-    return todaysTasks().filter(function (t) { return !t.done; })[0];
+    return habits.filter(function (h) { return !h.completed; })[0];
   }
 
-  function breakDown(task) {
-    var t = task.text;
-    return 'Let’s break “' + t + '” into micro-steps:\n' +
+  function breakDown(h) {
+    return 'Let’s break “' + h.title + '” into micro-steps:\n' +
       '1. Set up: gather what you need (2 min)\n' +
       '2. Start small: do the first 10 minutes only\n' +
       '3. Finish line: check it off and note what’s next';
@@ -695,40 +734,36 @@
 
   function reply(raw) {
     var q = raw.toLowerCase();
-    var total = todaysTasks().length;
-    var done = todaysTasks().filter(function (t) { return t.done; }).length;
-    var streak = computeStreak();
+    var total = habits.length;
+    var done = habits.filter(function (h) { return h.completed; }).length;
 
     if (/break|split|step|plan/.test(q)) {
       var open = firstOpen();
-      if (!open) return total ? 'Everything’s already checked off today. Add a new goal and I’ll break it down for you.' : 'Add a task first, then ask me to break it down.';
+      if (!open) return total ? 'Everything’s already checked off. Add a new goal and I’ll break it down for you.' : 'Add a habit first, then ask me to break it down.';
       return breakDown(open);
     }
     if (/suggest|idea|what should|recommend|next/.test(q)) {
       var cat = leastCovered();
-      return 'You have the least on ' + cat + ' today. Try: “' + pick(IDEAS[cat]) + '”. Tap it in the quick-add chips, or type it in the box above.';
+      return 'You have the fewest habits in ' + cat + '. Try: “' + pick(IDEAS[cat]) + '”. Tap a quick-add chip or type it in the box above.';
     }
     if (/motiv|tired|lazy|stuck|can.?t|cant|overwhelm|procrast/.test(q)) {
       return pick(ENCOURAGE);
     }
     if (/how am i|status|progress|how.*doing|summary/.test(q)) {
-      if (!total) return 'No tasks yet today. Add one small goal and we’ll get rolling.';
-      return done + ' of ' + total + ' done (' + Math.round(done / total * 100) + '%). ' +
-        (streak > 0 ? 'You’re on a ' + streak + '-day streak 🔥.' : 'Finish one task today to start a streak.');
-    }
-    if (/streak/.test(q)) {
-      return streak > 0 ? 'Current streak: ' + streak + ' day' + (streak === 1 ? '' : 's') + '. Keep it alive by finishing at least one task today.' : 'No streak yet. Complete one task today to start one.';
+      if (!total) return 'No habits yet. Add one small goal and we’ll get rolling.';
+      return done + ' of ' + total + ' completed (' + Math.round(done / total * 100) + '%). ' +
+        (done === 0 ? 'Check off one habit to get going.' : 'Nice progress.');
     }
     if (/time|pomodoro|focus|timer/.test(q)) {
-      return 'Use the focus timer below for a 25-minute sprint, then take a 5-minute break. Pick one task before you start.';
+      return 'Use the focus timer below for a 25-minute sprint, then take a 5-minute break. Pick one habit before you start.';
     }
     if (/hello|hi\b|hey/.test(q)) {
-      return 'Hey! I can suggest a goal, break a task into steps, check your progress, or give you a nudge.';
+      return 'Hey! I can suggest a goal, break a habit into steps, check your progress, or give you a nudge.';
     }
     if (/help|what can you/.test(q)) {
-      return 'I work offline. Try: “suggest a goal”, “break down my task”, “how am I doing?”, “motivate me”, or “streak”.';
+      return 'Try: “suggest a goal”, “break down my task”, “how am I doing?”, or “motivate me”.';
     }
-    return 'I’m an offline coach, so I keep answers simple. Try “suggest”, “break down”, “how am I doing”, or “motivate me”.';
+    return 'I keep answers simple. Try “suggest”, “break down”, “how am I doing”, or “motivate me”.';
   }
 
   function sendCoach(text) {
@@ -747,16 +782,15 @@
     var btn = e.target.closest('.chip');
     if (!btn) return;
     var q = btn.getAttribute('data-q');
-    var label = btn.textContent.replace(/^\S+\s/, '');
     if (q === 'suggest') sendCoach('suggest a goal');
     else if (q === 'motivate') sendCoach('motivate me');
     else if (q === 'break down') sendCoach('break down my next task');
     else sendCoach('how am I doing');
   });
 
-  coachSay('Hi, I’m your Focus Coach. I run right here in your browser, so I work offline. Ask me anything about today.', 'bot');
+  coachSay('Hi, I’m your Focus Coach. Ask me anything about your habits.', 'bot');
 
-  // ---------- Theme ----------
+  // ---------- Theme (stored locally; this is a preference, not habit data) ----------
   function applyTheme(mode) {
     var isDark;
     if (mode === 'dark' || mode === 'light') {
@@ -780,7 +814,10 @@
     applyTheme(next);
   });
 
+  // ---------- Start ----------
   render();
+  loadHabits();
+  startRealtime();
 })();
 </script>
 </body>
